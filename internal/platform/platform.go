@@ -29,8 +29,9 @@ type Platform struct {
 	Name string
 
 	// Filter configuration.
-	RegexFilters  node.TagFilter
-	RegionFilters []string // lowercase ISO codes, supports negation "!xx"
+	RegexFilters   node.TagFilter
+	RegionFilters  []string // lowercase ISO codes, supports negation "!xx"
+	EgressIPFamily EgressIPFamily
 
 	// Other config fields.
 	StickyTTLNs                      int64
@@ -135,9 +136,9 @@ func (p *Platform) evaluateNode(
 		return false
 	}
 
-	// 3. Egress IP must be known.
+	// 3. Egress IP must be known and match the selected family.
 	egressIP := entry.GetEgressIP()
-	if !egressIP.IsValid() {
+	if !egressIP.IsValid() || !p.EgressIPFamily.Matches(egressIP) {
 		return false
 	}
 

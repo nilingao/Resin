@@ -130,7 +130,11 @@ func BuildFromModel(mp model.Platform) (*Platform, error) {
 		)
 	}
 
-	return NewConfiguredPlatform(
+	family := EgressIPFamily(mp.EgressIPFamily).OrDefault()
+	if !family.IsValid() {
+		return nil, fmt.Errorf("decode platform %s egress_ip_family: invalid value %q", mp.ID, family)
+	}
+	plat := NewConfiguredPlatform(
 		mp.ID,
 		mp.Name,
 		regexFilters,
@@ -141,5 +145,7 @@ func BuildFromModel(mp model.Platform) (*Platform, error) {
 		fixedHeader,
 		mp.AllocationPolicy,
 		mp.PassiveCircuitBreakerDisabled,
-	), nil
+	)
+	plat.EgressIPFamily = family
+	return plat, nil
 }

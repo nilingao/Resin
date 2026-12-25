@@ -96,6 +96,29 @@ func TestPlatform_EvaluateNode_NoOutbound(t *testing.T) {
 	}
 }
 
+func TestPlatform_EgressIPFamilyChanges(t *testing.T) {
+	h := makeHash(`{"type":"ss"}`)
+	entry := makeFullyRoutableEntry(h, "sub1")
+	for _, family := range []EgressIPFamily{EgressIPAll, EgressIPv4, EgressIPv6} {
+		p := NewPlatform("p1", "Test", nil, []string{"us"})
+		p.EgressIPFamily = family
+		for _, tc := range []struct {
+			ip   string
+			want bool
+		}{
+			{"192.0.2.1", family != EgressIPv6},
+			{"2001:db8::1", family != EgressIPv4},
+			{"::ffff:192.0.2.1", family != EgressIPv6},
+		} {
+			entry.SetEgressIP(netip.MustParseAddr(tc.ip))
+			p.NotifyDirty(h, func(node.Hash) (*node.NodeEntry, bool) { return entry, true }, alwaysLookup, usGeoLookup)
+			if p.View().Contains(h) != tc.want {
+				t.Errorf("family %s, IP %s: want routable=%v", family, tc.ip, tc.want)
+			}
+		}
+	}
+}
+
 func TestPlatform_EvaluateNode_NoEgressIP(t *testing.T) {
 	p := NewPlatform("p1", "Test", nil, nil) // no region filters
 	h := makeHash(`{"type":"ss"}`)

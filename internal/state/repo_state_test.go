@@ -52,9 +52,16 @@ func TestMigrateStateDB_UpgradesLegacyPlatformsColumns(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create legacy platforms table: %v", err)
 	}
+	if _, err := db.Exec(`INSERT INTO platforms(id, name, sticky_ttl_ns, updated_at_ns) VALUES ('p', 'legacy', 1, 1)`); err != nil {
+		t.Fatal(err)
+	}
 
 	if err := MigrateStateDB(db); err != nil {
 		t.Fatalf("MigrateStateDB: %v", err)
+	}
+	var family string
+	if err := db.QueryRow(`SELECT egress_ip_family FROM platforms WHERE id = 'p'`).Scan(&family); err != nil || family != "ALL" {
+		t.Fatalf("legacy platform family=%q, err=%v", family, err)
 	}
 
 	if ok, err := hasTableColumn(db, "platforms", "reverse_proxy_empty_account_behavior"); err != nil || !ok {

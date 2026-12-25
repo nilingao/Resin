@@ -37,6 +37,7 @@ import {
   missActionLabel,
   missActions,
 } from "./constants";
+import { EgressIPFamilyField } from "./EgressIPFamilyField";
 import {
   defaultPlatformFormValues,
   platformFormSchema,
@@ -668,6 +669,8 @@ export function PlatformDetailPage() {
                       {t("支持反选：以 ! 开头可排除地区（如 !hk）。可与正选混用，最终结果为“先正选再排除”。")}
                     </p>
                   </div>
+
+                  <EgressIPFamilyField register={editForm.register} />
 
                   <div className="platform-config-actions">
                     <Button type="submit" disabled={updateMutation.isPending}>

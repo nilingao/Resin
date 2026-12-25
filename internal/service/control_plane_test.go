@@ -492,6 +492,62 @@ func TestCreatePlatform_BuildsRoutableViewBeforePublish(t *testing.T) {
 	}
 }
 
+func TestPlatformEgressIPFamily(t *testing.T) {
+	cp := buildPreviewFilterFixture(t).cp
+	engine, closer, err := state.PersistenceBootstrap(t.TempDir(), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closer.Close()
+	cp.Engine = engine
+	cp.EnvCfg = &config.EnvConfig{
+		DefaultPlatformStickyTTL:              time.Hour,
+		DefaultPlatformReverseProxyMissAction: "TREAT_AS_EMPTY",
+		DefaultPlatformAllocationPolicy:       "BALANCED",
+	}
+	cp.Pool.Range(func(_ node.Hash, entry *node.NodeEntry) bool {
+		if entry.GetEgressRegion() == "us" {
+			entry.SetEgressIP(netip.MustParseAddr("2001:db8::1"))
+		}
+		entry.CircuitOpenSince.Store(0)
+		entry.LatencyTable.LoadEntry("example.com", node.DomainLatencyStats{Ewma: time.Millisecond, LastUpdated: time.Now()})
+		return true
+	})
+	name, family := "v6", "IPV6"
+	created, err := cp.CreatePlatform(CreatePlatformRequest{Name: &name, EgressIPFamily: &family})
+	if err != nil || created.RoutableNodeCount != 1 {
+		t.Fatalf("create: %+v, err=%v", created, err)
+	}
+	for _, req := range []PreviewFilterRequest{
+		{PlatformID: &created.ID},
+		{PlatformSpec: &PlatformSpecFilter{EgressIPFamily: &family, RegionFilters: []string{"us"}}},
+	} {
+		nodes, err := cp.PreviewFilter(req)
+		if err != nil || len(nodes) != 1 || nodes[0].EgressIP != "2001:db8::1" {
+			t.Fatalf("preview: %+v, err=%v", nodes, err)
+		}
+	}
+	updated, err := cp.UpdatePlatform(created.ID, []byte(`{"egress_ip_family":"IPV4"}`))
+	if err != nil || updated.RoutableNodeCount != 2 {
+		t.Fatalf("update: %+v, err=%v", updated, err)
+	}
+	if _, err := cp.UpdatePlatform(created.ID, []byte(`{"egress_ip_family":"invalid"}`)); err == nil {
+		t.Fatal("invalid family accepted")
+	}
+	stored, err := engine.GetPlatform(created.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	restored, err := platform.BuildFromModel(*stored)
+	if err != nil || restored.EgressIPFamily != platform.EgressIPv4 {
+		t.Fatalf("restore: %+v, err=%v", restored, err)
+	}
+	reset, err := cp.ResetPlatformToDefault(created.ID)
+	if err != nil || reset.EgressIPFamily != "ALL" || reset.RoutableNodeCount != 3 {
+		t.Fatalf("reset: %+v, err=%v", reset, err)
+	}
+}
+
 func TestCreatePlatform_RejectsReservedAPIName(t *testing.T) {
 	dir := t.TempDir()
 	engine, closer, err := state.PersistenceBootstrap(

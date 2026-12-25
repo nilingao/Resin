@@ -2,12 +2,16 @@ export type PlatformMissAction = "TREAT_AS_EMPTY" | "REJECT";
 export type PlatformEmptyAccountBehavior = "RANDOM" | "FIXED_HEADER" | "ACCOUNT_HEADER_RULE";
 export type PlatformAllocationPolicy = "BALANCED" | "PREFER_LOW_LATENCY" | "PREFER_IDLE_IP";
 
+export const egressIPFamilies = ["ALL", "IPV4", "IPV6"] as const;
+export type EgressIPFamily = (typeof egressIPFamilies)[number];
+
 export type Platform = {
   id: string;
   name: string;
   sticky_ttl: string;
   regex_filters: string[];
   region_filters: string[];
+  egress_ip_family: EgressIPFamily;
   routable_node_count: number;
   reverse_proxy_miss_action: PlatformMissAction;
   reverse_proxy_empty_account_behavior: PlatformEmptyAccountBehavior;
@@ -26,6 +30,7 @@ export type PageResponse<T> = {
 
 export type PlatformCreateInput = {
   name: string;
+  egress_ip_family?: EgressIPFamily;
   sticky_ttl?: string;
   regex_filters?: string[];
   region_filters?: string[];
@@ -38,6 +43,7 @@ export type PlatformCreateInput = {
 
 export type PlatformUpdateInput = {
   name?: string;
+  egress_ip_family?: EgressIPFamily;
   sticky_ttl?: string;
   regex_filters?: string[];
   region_filters?: string[];

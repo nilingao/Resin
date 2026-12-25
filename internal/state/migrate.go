@@ -43,7 +43,11 @@ type preMigrateHook func(db *sql.DB, driver migratedb.Driver) error
 
 // MigrateStateDB applies state.db migrations.
 func MigrateStateDB(db *sql.DB) error {
-	return migrateSQLiteDB(db, stateMigrationsPath, migrateDefaultTable, prepareLegacyStateBaseline)
+	if err := migrateSQLiteDB(db, stateMigrationsPath, migrateDefaultTable, prepareLegacyStateBaseline); err != nil {
+		return err
+	}
+	// Keep fork-only columns out of the upstream migration number sequence.
+	return ensureTableColumn(db, "platforms", "egress_ip_family", `egress_ip_family TEXT NOT NULL DEFAULT 'ALL'`)
 }
 
 // MigrateCacheDB applies cache.db migrations.

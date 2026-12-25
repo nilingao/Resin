@@ -377,6 +377,7 @@ Note: Once enabled, requests without authentication information are rejected ins
   "租约保持时长（可选）": "Lease Sticky TTL (optional)",
   "节点名正则过滤规则": "Node name regex filters",
   "节点名正则过滤规则（可选）": "Node name regex filters (optional)",
+  "节点出口 IP 版本": "Node egress IP version",
   "地区过滤规则": "Region filters",
   "地区过滤规则（可选）": "Region filters (optional)",
   "每行一条": "One per line",
