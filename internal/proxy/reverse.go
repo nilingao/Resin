@@ -1,6 +1,7 @@
 package proxy
 
 import (
+	"context"
 	"io"
 	"net/http"
 	"net/http/httptrace"
@@ -338,6 +339,9 @@ func (p *ReverseProxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			// Compose request-progress trace first so egress commit logic can
 			// observe whether the upstream request was actually written.
 			reqCtx := httptrace.WithClientTrace(req.Context(), upstreamTrace.clientTrace())
+			if strings.EqualFold(req.Header.Get("Upgrade"), "websocket") {
+				reqCtx = context.WithValue(reqCtx, http1UpgradeKey{}, true)
+			}
 
 			// Add httptrace for TLS latency measurement on HTTPS.
 			if parsed.Protocol == "https" && hasRoute && p.health != nil {

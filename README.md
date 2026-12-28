@@ -304,6 +304,14 @@ If you are a developer and want AI to help modify an existing project for native
 
 ---
 
+### Runtime HTTPS certificate chain completion
+
+When Resin terminates upstream TLS, it first verifies against system roots. Only an unknown issuer triggers retrieval of missing issuers from certificate AIA URLs (single DER or PEM certificate). Resin verifies the chain, hostname, validity and server usage before sending the application request. This does not replay requests or intercept CONNECT tunnels. Strict FIPS mode retains native verification without retrieval.
+
+Issuer requests use local DNS, checked public IPs and the selected outbound. Only HTTP 80 and HTTPS 443 are allowed, without redirects or application credentials. Each handshake can try four URLs within five seconds, up to 64 KiB per certificate. Each transport caches up to 16 entries in memory for at most one hour without changing system trust.
+
+Retrieval does not confer trust. For `gsa.apple.com` only, Resin also accepts the Apple Inc. Root matching an [independently verified SHA-256 fingerprint](internal/proxy/issuer_chain.go) from the actual chain. No certificate file is bundled. Other unknown roots require an administrator to install a verified root and restart Resin. Recreate existing containers with the updated image.
+
 ## Other Deployment Options
 
 <details>

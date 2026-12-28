@@ -2,6 +2,7 @@ package proxy
 
 import (
 	"context"
+	"crypto/tls"
 	"net"
 	"net/http"
 	"time"
@@ -129,32 +130,21 @@ func (p *OutboundTransportPool) CloseAll() {
 }
 
 func (p *OutboundTransportPool) newReusableOutboundTransport(ob adapter.Outbound, sink MetricsEventSink) *http.Transport {
-	return &http.Transport{
-		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
-			conn, err := ob.DialContext(netutil.WithoutHTTPTrace(ctx), network, M.ParseSocksaddr(addr))
-			if err != nil {
-				return nil, err
-			}
-			if sink != nil {
-				sink.OnConnectionLifecycle(ConnectionOutbound, ConnectionOpen)
-				conn = newCountingConn(conn, sink)
-			}
-			return conn, nil
-		},
-		DisableKeepAlives:   false,
-		ForceAttemptHTTP2:   true,
-		MaxIdleConns:        p.config.MaxIdleConns,
-		MaxIdleConnsPerHost: p.config.MaxIdleConnsPerHost,
-		IdleConnTimeout:     p.config.IdleConnTimeout,
-	}
+	return newHTTPTransport(p.config, sink, func(ctx context.Context, network, addr string) (net.Conn, error) {
+		return ob.DialContext(netutil.WithoutHTTPTrace(ctx), network, M.ParseSocksaddr(addr))
+	})
 }
 
 func newDirectHTTPTransport(cfg OutboundTransportConfig, sink MetricsEventSink) *http.Transport {
-	cfg = normalizeOutboundTransportConfig(cfg)
-	dialer := &net.Dialer{}
-	return &http.Transport{
+	return newHTTPTransport(normalizeOutboundTransportConfig(cfg), sink, (&net.Dialer{}).DialContext)
+}
+
+type transportDial func(context.Context, string, string) (net.Conn, error)
+
+func newHTTPTransport(cfg OutboundTransportConfig, sink MetricsEventSink, dial transportDial) *http.Transport {
+	tr := &http.Transport{
 		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
-			conn, err := dialer.DialContext(ctx, network, addr)
+			conn, err := dial(ctx, network, addr)
 			if err != nil {
 				return nil, err
 			}
@@ -170,4 +160,18 @@ func newDirectHTTPTransport(cfg OutboundTransportConfig, sink MetricsEventSink) 
 		MaxIdleConnsPerHost: cfg.MaxIdleConnsPerHost,
 		IdleConnTimeout:     cfg.IdleConnTimeout,
 	}
+	issuers := issuerCache{dial: tr.DialContext}
+	tr.DialTLSContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		host, _, err := net.SplitHostPort(addr)
+		if err != nil || host == "" {
+			return nil, &net.AddrError{Err: "invalid TLS destination", Addr: addr}
+		}
+		conn, err := tr.DialContext(ctx, network, addr)
+		if err != nil {
+			return nil, err
+		}
+		// Leave the handshake, ALPN and tracing to net/http.
+		return tls.Client(conn, issuers.clientConfig(ctx, host, tr.TLSClientConfig)), nil
+	}
+	return tr
 }
