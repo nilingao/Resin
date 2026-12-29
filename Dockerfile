@@ -31,7 +31,7 @@ RUN CGO_ENABLED=0 go build -trimpath -tags "with_quic with_wireguard with_grpc w
   -X github.com/Resinat/Resin/internal/buildinfo.BuildTime=${BUILD_TIME}" \
   -o /out/resin ./cmd/resin
 
-FROM alpine:3.21
+FROM alpine:3.24
 # NOTE: Keep this runtime stage in sync with .github/Dockerfile.release.
 # GHCR release images are built from .github/Dockerfile.release, not this file.
 RUN apk add --no-cache ca-certificates tzdata su-exec \

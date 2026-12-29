@@ -25,6 +25,17 @@ EOF
   fi
 }
 
+if [ "$1" = /usr/local/bin/resin ] || [ "$1" = resin ]; then
+  if [ "$(id -u)" -eq 0 ] && [ "${RESIN_UPDATE_CA_ON_START:-1}" != 0 ]; then
+    if ! apk --timeout 8 --no-cache upgrade ca-certificates ca-certificates-bundle; then
+      echo 'warning: CA update failed; continuing with the installed trust store' >&2
+    fi
+  fi
+  if [ -z "${SSL_CERT_DIR:-}" ]; then
+    export RESIN_CA_BUNDLE="${RESIN_CA_BUNDLE:-${SSL_CERT_FILE:-/etc/ssl/certs/ca-certificates.crt}}"
+  fi
+fi
+
 if [ "$(id -u)" -eq 0 ]; then
   mkdir -p "$cache_dir" "$state_dir" "$log_dir"
   if [ "${RESIN_SKIP_CHOWN:-0}" != "1" ]; then

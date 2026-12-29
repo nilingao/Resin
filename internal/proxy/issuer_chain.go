@@ -4,19 +4,26 @@ import (
 	"bytes"
 	"context"
 	"crypto/fips140"
-	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
-	"encoding/hex"
+	_ "embed"
 	"errors"
 	"fmt"
 	"strings"
 	"time"
 )
 
-// Apple Inc. Root (DER), independently verified against Apple PKI. Never add
-// a peer-supplied root to the system pool or reuse it for another destination.
-const appleRootSHA256 = "b0b1730ecbc7ff4505142c49f1295e6eda6bcaed7e2c68c5be91b5a11001f024"
+// Apple Inc. Root, G2 and G3 from apple-oss-distributions/security_certificates,
+// checked against https://support.apple.com/en-us/121672. Never installed globally.
+//
+//go:embed apple_roots.pem
+var appleRootsPEM []byte
+
+var appleRoots = func() *x509.CertPool {
+	pool := x509.NewCertPool()
+	pool.AppendCertsFromPEM(appleRootsPEM)
+	return pool
+}()
 
 type http1UpgradeKey struct{}
 
@@ -59,7 +66,21 @@ func (c *issuerCache) verify(ctx context.Context, peers []*x509.Certificate, opt
 	for _, cert := range peers[1:] {
 		opts.Intermediates.AddCert(cert)
 	}
-	_, err := leaf.Verify(opts)
+	allowApple := opts.Roots == nil && appleHost(opts.DNSName)
+	if opts.Roots == nil {
+		opts.Roots = currentSystemRoots()
+	}
+	verify := func() error {
+		_, err := leaf.Verify(opts)
+		var unknown x509.UnknownAuthorityError
+		if allowApple && errors.As(err, &unknown) {
+			appleOpts := opts
+			appleOpts.Roots = appleRoots
+			_, err = leaf.Verify(appleOpts)
+		}
+		return err
+	}
+	err := verify()
 	var unknown x509.UnknownAuthorityError
 	if !errors.As(err, &unknown) || len(peers) > 12 {
 		return err
@@ -109,17 +130,13 @@ func (c *issuerCache) verify(ctx context.Context, peers []*x509.Certificate, opt
 				return err
 			}
 		}
-		if opts.Roots == nil && pinnedIssuer(opts.DNSName, issuer) {
-			opts.Roots = x509.NewCertPool()
-			opts.Roots.AddCert(issuer)
-		} else if fromPeer {
+		if fromPeer {
 			// The original verification already considered this peer certificate.
 			child = issuer
 			continue
-		} else {
-			opts.Intermediates.AddCert(issuer)
 		}
-		_, err = leaf.Verify(opts)
+		opts.Intermediates.AddCert(issuer)
+		err = verify()
 		if !errors.As(err, &unknown) {
 			return err
 		}
@@ -128,12 +145,9 @@ func (c *issuerCache) verify(ctx context.Context, peers []*x509.Certificate, opt
 	return fmt.Errorf("%w (issuer chain limit)", err)
 }
 
-func pinnedIssuer(host string, issuer *x509.Certificate) bool {
-	if !strings.EqualFold(strings.TrimSuffix(host, "."), "gsa.apple.com") || !issuer.IsCA {
-		return false
-	}
-	digest := sha256.Sum256(issuer.Raw)
-	return hex.EncodeToString(digest[:]) == appleRootSHA256
+func appleHost(host string) bool {
+	host = strings.ToLower(strings.TrimSuffix(host, "."))
+	return host == "apple.com" || strings.HasSuffix(host, ".apple.com")
 }
 
 func issuedBy(child, issuer *x509.Certificate) bool {

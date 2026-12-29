@@ -296,7 +296,9 @@ Resin 自己建立上游 TLS 连接时，先按系统信任库验证。无法找
 
 下载使用本机 DNS 解析并限定公网 IP，沿用原出站，只允许 HTTP 80 或 HTTPS 443，不跟随重定向，不携带业务凭据。每次握手最多尝试 4 个地址，合计最多 5 秒，每张不超过 64 KiB。每个出站传输实例在内存中最多缓存 16 项、最长一小时，不写入系统信任库。
 
-下载不等于信任。仅 `gsa.apple.com` 额外认可与[预先核验的 SHA-256 指纹](internal/proxy/issuer_chain.go)一致的 Apple Inc. Root，证书从实际链中取得，不内置证书文件。其他未知根仍需管理员从可信来源加入系统信任库并重启。已有容器需更新镜像并重建。
+下载的证书只能补齐中间链，不能成为信任根。仅对 `apple.com` 及其子域名，系统无法找到可信签发者时，Resin 还会尝试[内置的 Apple Root CA、G2 和 G3](internal/proxy/apple_roots.pem)，指纹按 [Apple 信任库清单](https://support.apple.com/en-us/121672) 核验。调用方显式提供的 TLS 根池不使用该回退。
+
+更新镜像并重建容器后，默认入口以 root 启动时会通过 Alpine 签名软件包更新公共 CA，失败则告警并使用已安装版本。离线环境可设置 `RESIN_UPDATE_CA_ON_START=0`。运行期间不再主动联网更新根库。上游新握手每分钟至多检查一次容器内的 CA 文件，变更时替换整个根池。可用 `RESIN_CA_BUNDLE` 指定可信 PEM 文件；默认使用 `SSL_CERT_FILE` 或 `/etc/ssl/certs/ca-certificates.crt`。自定义 `SSL_CERT_DIR` 或非容器部署默认沿用系统校验，需显式设置 `RESIN_CA_BUNDLE` 才启用文件热加载。
 
 ## 其他部署方式
 

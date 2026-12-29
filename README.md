@@ -310,7 +310,9 @@ When Resin terminates upstream TLS, it first verifies against system roots. Only
 
 Issuer requests use local DNS, checked public IPs and the selected outbound. Only HTTP 80 and HTTPS 443 are allowed, without redirects or application credentials. Each handshake can try four URLs within five seconds, up to 64 KiB per certificate. Each transport caches up to 16 entries in memory for at most one hour without changing system trust.
 
-Retrieval does not confer trust. For `gsa.apple.com` only, Resin also accepts the Apple Inc. Root matching an [independently verified SHA-256 fingerprint](internal/proxy/issuer_chain.go) from the actual chain. No certificate file is bundled. Other unknown roots require an administrator to install a verified root and restart Resin. Recreate existing containers with the updated image.
+Downloaded issuers are never trust anchors. For `apple.com` and its subdomains only, an unknown authority also triggers verification against [bundled Apple Root CA, G2 and G3](internal/proxy/apple_roots.pem), checked against [Apple's published fingerprints](https://support.apple.com/en-us/121672). This fallback never overrides an explicit TLS root pool.
+
+Recreate existing containers with the new image. When started as root, the default entrypoint updates public CAs from signed Alpine packages, warning and continuing with installed certificates on failure. Set `RESIN_UPDATE_CA_ON_START=0` for offline startup. New upstream handshakes check the local PEM file at most once per minute and replace the entire pool on changes, without periodic network updates. `RESIN_CA_BUNDLE` selects a trusted PEM file; Docker defaults to `SSL_CERT_FILE` or `/etc/ssl/certs/ca-certificates.crt`. With a custom `SSL_CERT_DIR` or outside Docker, explicitly set `RESIN_CA_BUNDLE` to opt into file reloading instead of native trust.
 
 ## Other Deployment Options
 

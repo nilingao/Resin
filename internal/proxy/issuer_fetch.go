@@ -2,6 +2,7 @@ package proxy
 
 import (
 	"context"
+	"crypto/tls"
 	"crypto/x509"
 	"encoding/pem"
 	"errors"
@@ -134,6 +135,7 @@ func (c *issuerCache) fetch(ctx context.Context, raw string) (*x509.Certificate,
 		DisableCompression:     true,
 		MaxResponseHeaderBytes: 16 << 10,
 		TLSHandshakeTimeout:    2500 * time.Millisecond,
+		TLSClientConfig:        &tls.Config{RootCAs: currentSystemRoots()},
 		DialContext: func(_ context.Context, network, addr string) (net.Conn, error) {
 			_, port, err := net.SplitHostPort(addr)
 			if err != nil {
